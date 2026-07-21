@@ -1,437 +1,441 @@
-import React, { useState, useEffect } from 'react';
-
-// إعداد نظام الصوت البسيط باستخدام Web Audio API بدون الحاجة لمكتبات خارجية
-let audioCtx = null;
-const initAudio = () => {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
-};
-
-const playSound = (type) => {
-  if (!audioCtx) return;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  const now = audioCtx.currentTime;
-
-  if (type === 'click') {
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(600, now);
-    osc.frequency.exponentialRampToValueAtTime(300, now + 0.1);
-    gain.gain.setValueAtTime(0.3, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
-    osc.start(now);
-    osc.stop(now + 0.1);
-  } else if (type === 'success') {
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(440, now);
-    osc.frequency.setValueAtTime(554, now + 0.1);
-    osc.frequency.setValueAtTime(659, now + 0.2);
-    osc.frequency.setValueAtTime(880, now + 0.3);
-    gain.gain.setValueAtTime(0.4, now);
-    gain.gain.linearRampToValueAtTime(0.01, now + 0.6);
-    osc.start(now);
-    osc.stop(now + 0.6);
-  } else if (type === 'wrong') {
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(250, now);
-    osc.frequency.exponentialRampToValueAtTime(100, now + 0.3);
-    gain.gain.setValueAtTime(0.3, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
-    osc.start(now);
-    osc.stop(now + 0.3);
-  } else if (type === 'timeout') {
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(150, now);
-    gain.gain.setValueAtTime(0.3, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.8);
-    osc.start(now);
-    osc.stop(now + 0.8);
-  } else if (type === 'win') {
-    const notes = [440, 554, 659, 880, 1108];
-    notes.forEach((freq, i) => {
-      const o = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      o.connect(g);
-      g.connect(audioCtx.destination);
-      o.type = 'sine';
-      o.frequency.value = freq;
-      g.gain.setValueAtTime(0.4, now + i * 0.15);
-      g.gain.exponentialRampToValueAtTime(0.01, now + i * 0.15 + 0.5);
-      o.start(now + i * 0.15);
-      o.stop(now + i * 0.15 + 0.5);
-    });
-  }
-};
-
-// البيانات الخاصة بالمعالم والمراحل
-const landmarks = [
-  {
-    id: 1,
-    name: 'جبل القارة',
-    hint: 'ابحث عن الجبل العجيب الذي يضم كهوفاً باردة في الصيف!',
-    info: 'هل تعلم؟ كهوف جبل القارة تحافظ على درجة حرارة معتدلة طوال العام، وهي من عجائب الطبيعة في الأحساء.',
-    emoji: '⛰️',
-    x: 25, y: 35,
-  },
-  {
-    id: 2,
-    name: 'مسجد جواثا',
-    hint: 'ابحث عن المسجد التاريخي، ثاني مسجد أقيمت فيه صلاة الجمعة في الإسلام!',
-    info: 'هل تعلم؟ تم بناء مسجد جواثا في عهد الرسول ﷺ، وهو من أهم وأقدم المعالم الإسلامية.',
-    emoji: '🕌',
-    x: 65, y: 75,
-  },
-  {
-    id: 3,
-    name: 'قصر إبراهيم',
-    hint: 'ابحث عن القلعة التاريخية العظيمة في قلب الواحة!',
-    info: 'هل تعلم؟ قصر إبراهيم يجمع بين الطراز المعماري الإسلامي والعسكري، وكان مركزاً هاماً قديماً.',
-    emoji: '🏰',
-    x: 45, y: 45,
-  },
-  {
-    id: 4,
-    name: 'بحيرة الأصفر',
-    hint: 'ابحث عن البحيرة الجميلة وسط الكثبان الرملية!',
-    info: 'هل تعلم؟ بحيرة الأصفر هي أكبر تجمع مائي في المنطقة، وتعتبر محطة استراحة جميلة للطيور المهاجرة.',
-    emoji: '🌊',
-    x: 80, y: 20,
-  },
-  {
-    id: 5,
-    name: 'سوق القيصرية',
-    hint: 'ابحث عن السوق الشعبي المليء بالدكاكين التراثية!',
-    info: 'هل تعلم؟ سوق القيصرية من أقدم الأسواق في الخليج، تفوح منه رائحة البهارات والقهوة العربية الأصيلة.',
-    emoji: '🏺',
-    x: 35, y: 60,
-  }
-];
-
-// عناصر زينة تضاف على الخريطة
-const decorations = [
-  { id: 1, emoji: '🌴', x: 10, y: 15 },
-  { id: 2, emoji: '🌴', x: 80, y: 50 },
-  { id: 3, emoji: '🐪', x: 50, y: 85 },
-  { id: 4, emoji: '⛺', x: 15, y: 80 },
-  { id: 5, emoji: '🌴', x: 85, y: 80 },
-  { id: 6, emoji: '🐪', x: 30, y: 20 },
-  { id: 7, emoji: '🌴', x: 60, y: 10 },
-  { id: 8, emoji: '🌴', x: 45, y: 25 },
-  { id: 9, emoji: '🌴', x: 70, y: 60 },
-];
-
-export default function IdrisiMapGame() {
-  const [gameState, setGameState] = useState('start'); // start, playing, success_modal, timeout, win
-  const [currentStage, setCurrentStage] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(90);
-  const [foundLandmarks, setFoundLandmarks] = useState([]);
-  const [wrongClickId, setWrongClickId] = useState(null);
-  const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    if (gameState !== 'playing') return;
-
-    const timerId = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(timerId);
-          return 0;
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>رحلة في عالم الخرائط - واحة الأحساء</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX compilation in browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap');
+        body {
+            font-family: 'Cairo', sans-serif;
         }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timerId);
-  }, [gameState, currentStage]);
-
-  useEffect(() => {
-    if (timeLeft === 0 && gameState === 'playing') {
-      setGameState('timeout');
-      playSound('timeout');
-    }
-  }, [timeLeft, gameState]);
-
-  const startGame = () => {
-    initAudio();
-    playSound('click');
-    setGameState('playing');
-    setCurrentStage(0);
-    setTimeLeft(90);
-    setFoundLandmarks([]);
-  };
-
-  const handleLandmarkClick = (id) => {
-    if (gameState !== 'playing') return;
-    if (foundLandmarks.includes(id)) return; // تم العثور عليه مسبقاً
-
-    const targetLandmark = landmarks[currentStage];
-
-    if (id === targetLandmark.id) {
-      // إجابة صحيحة
-      playSound('success');
-      setFoundLandmarks(prev => [...prev, id]);
-      setGameState('success_modal');
-    } else {
-      // إجابة خاطئة
-      playSound('wrong');
-      setWrongClickId(id);
-      setMessage('عفواً! هذا ليس المكان المطلوب، حاول مرة أخرى.');
-      setTimeout(() => {
-        setWrongClickId(null);
-        setMessage('');
-      }, 1500);
-    }
-  };
-
-  const handleNextStage = () => {
-    playSound('click');
-    if (currentStage < landmarks.length - 1) {
-      setCurrentStage(prev => prev + 1);
-      setTimeLeft(90);
-      setGameState('playing');
-    } else {
-      playSound('win');
-      setGameState('win');
-    }
-  };
-
-  const handleRetryStage = () => {
-    playSound('click');
-    setTimeLeft(90);
-    setGameState('playing');
-  };
-
-  const resetGame = () => {
-    playSound('click');
-    setGameState('start');
-  };
-
-  const formatTime = (seconds) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
-  };
-
-  const Compass = () => (
-    <div className="absolute top-4 right-4 w-24 h-24 bg-[#FFF8E7]/90 rounded-full flex items-center justify-center border-4 border-[#8B4513] shadow-lg pointer-events-none z-10">
-      <div className="relative w-full h-full text-[#8B4513] font-bold text-[10px] md:text-xs">
-        <span className="absolute top-1 left-1/2 transform -translate-x-1/2 text-red-600 font-extrabold">جنوب</span>
-        <span className="absolute bottom-1 left-1/2 transform -translate-x-1/2">شمال</span>
-        <span className="absolute left-1 top-1/2 transform -translate-y-1/2 -rotate-90">شرق</span>
-        <span className="absolute right-1 top-1/2 transform -translate-y-1/2 rotate-90">غرب</span>
-        {/* مؤشر البوصلة */}
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="w-1 h-10 bg-red-600 transform -translate-y-2 rounded-t-full shadow-md" />
-          <div className="w-1 h-10 bg-[#8B4513] absolute transform translate-y-2 rounded-b-full shadow-md" />
-          <div className="w-3 h-3 bg-yellow-500 rounded-full absolute border-2 border-[#8B4513]" />
-        </div>
-      </div>
-    </div>
-  );
-
-  return (
-    <div dir="rtl" className="min-h-screen bg-gradient-to-b from-[#87CEEB] to-[#F5DEB3] flex flex-col items-center justify-center p-4 md:p-8 font-sans select-none">
-      
-      {/* ستايل مخصص للاهتزاز */}
-      <style>{`
         @keyframes shake {
-          0%, 100% { transform: translateX(0) scale(1.1); }
-          25% { transform: translateX(-6px) scale(1.1); }
-          75% { transform: translateX(6px) scale(1.1); }
+            0%, 100% { transform: translateX(0) scale(1.1); }
+            25% { transform: translateX(-6px) scale(1.1); }
+            75% { transform: translateX(6px) scale(1.1); }
         }
         .animate-shake {
-          animation: shake 0.4s ease-in-out;
+            animation: shake 0.4s ease-in-out;
         }
         .map-bg {
-          background-color: #F4E1BA;
-          background-image: radial-gradient(#D2B48C 1px, transparent 1px);
-          background-size: 30px 30px;
+            background-color: #F4E1BA;
+            background-image: radial-gradient(#D2B48C 1.5px, transparent 1.5px);
+            background-size: 35px 35px;
         }
-      `}</style>
+    </style>
+</head>
+<body class="bg-gradient-to-b from-[#87CEEB] to-[#F5DEB3] min-h-screen m-0 p-0 flex flex-col items-center justify-center">
 
-      <div className="max-w-5xl w-full h-[85vh] min-h-[600px] bg-white rounded-3xl shadow-2xl overflow-hidden border-8 border-white relative flex flex-col">
-        
-        {}
-        {gameState === 'start' && (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#FFF8E7] map-bg relative">
-            <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'url("https://www.transparenttextures.com/patterns/aged-paper.png")' }}></div>
-            <div className="text-7xl md:text-8xl mb-6 z-10 drop-shadow-md">🗺️</div>
-            <h1 className="text-4xl md:text-6xl font-extrabold text-[#8B4513] mb-6 z-10 drop-shadow-sm">رحلة في عالم الخرائط</h1>
-            <div className="bg-white/80 p-6 rounded-2xl shadow-lg z-10 max-w-2xl border-2 border-[#D2B48C]">
-              <p className="text-lg md:text-2xl text-gray-800 mb-4 leading-relaxed font-semibold">
-                أهلاً بك يا بطل! أنا العالم الجغرافي الشريف الإدريسي 👳🏽‍♂️.
-              </p>
-              <p className="text-md md:text-xl text-gray-700 mb-4 leading-relaxed">
-                في خرائطي القديمة، كنت أرسم <strong className="text-red-600 bg-red-100 px-2 rounded">الجنوب في الأعلى</strong> والشمال في الأسفل! لقد كانت طريقة مميزة لرؤية العالم.
-              </p>
-              <p className="text-md md:text-xl text-gray-700 mb-6 leading-relaxed">
-                مهمتك هي مساعدتي في تحديد <strong className="text-green-600">٥ معالم مهمة</strong> في <strong>واحة الأحساء</strong> العريقة. لديك دقيقة ونصف لكل مَعلَم. هل أنت مستعد؟
-              </p>
-              <button 
-                onClick={startGame} 
-                className="bg-gradient-to-r from-[#D2691E] to-[#8B4513] hover:from-[#8B4513] hover:to-[#5C2E0B] text-white px-10 py-4 rounded-full text-xl md:text-2xl font-bold shadow-xl transition-all transform hover:scale-105"
-              >
-                ابدأ المغامرة الآن! 🧭
-              </button>
-            </div>
-          </div>
-        )}
+    <div id="root" class="w-full h-full flex items-center justify-center"></div>
 
-        {gameState !== 'start' && gameState !== 'win' && (
-          <div className="flex-1 flex flex-col bg-[#FFF8E7]">
-            {/* الشريط العلوي */}
-            <div className="bg-[#8B4513] text-white p-4 flex flex-col md:flex-row justify-between items-center shadow-md z-20">
-              <div className="flex items-center gap-3 mb-2 md:mb-0">
-                <span className="text-3xl bg-white/20 p-2 rounded-full">👳🏽‍♂️</span>
-                <div>
-                  <div className="text-sm text-orange-200">مرحلة {currentStage + 1} من {landmarks.length}</div>
-                  <div className="font-bold text-lg">المطلوب: {landmarks[currentStage].name}</div>
-                </div>
-              </div>
+    <script type="text/babel">
+        const { useState, useEffect } = React;
 
-              {/* تلميح */}
-              <div className="bg-white text-[#8B4513] px-4 py-2 rounded-xl text-sm md:text-base font-semibold shadow-inner text-center max-w-md animate-pulse border-2 border-orange-300">
-                💡 {landmarks[currentStage].hint}
-              </div>
+        // إعداد نظام الصوت البسيط باستخدام Web Audio API بدون الحاجة لمكتبات خارجية
+        let audioCtx = null;
+        const initAudio = () => {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        };
 
-              {/* المؤقت */}
-              <div className={`mt-2 md:mt-0 flex items-center gap-2 px-6 py-2 rounded-full font-mono text-2xl font-bold shadow-inner border-2 ${timeLeft <= 15 ? 'bg-red-500 border-white animate-pulse' : 'bg-orange-800 border-orange-400'}`}>
-                ⏳ {formatTime(timeLeft)}
-              </div>
-            </div>
+        const playSound = (type) => {
+            if (!audioCtx) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                const now = audioCtx.currentTime;
 
-            {/* الخريطة */}
-            <div className="flex-1 relative map-bg overflow-hidden cursor-crosshair">
-              <Compass />
+                if (type === 'click') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.exponentialRampToValueAtTime(300, now + 0.1);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                } else if (type === 'success') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(554, now + 0.1);
+                    osc.frequency.setValueAtTime(659, now + 0.2);
+                    osc.frequency.setValueAtTime(880, now + 0.3);
+                    gain.gain.setValueAtTime(0.4, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.6);
+                    osc.start(now);
+                    osc.stop(now + 0.6);
+                } else if (type === 'wrong') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(250, now);
+                    osc.frequency.exponentialRampToValueAtTime(100, now + 0.3);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } else if (type === 'timeout') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(150, now);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.8);
+                    osc.start(now);
+                    osc.stop(now + 0.8);
+                } else if (type === 'win') {
+                    const notes = [440, 554, 659, 880, 1108];
+                    notes.forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.type = 'sine';
+                        o.frequency.value = freq;
+                        g.gain.setValueAtTime(0.4, now + i * 0.15);
+                        g.gain.exponentialRampToValueAtTime(0.01, now + i * 0.15 + 0.5);
+                        o.start(now + i * 0.15);
+                        o.stop(now + i * 0.15 + 0.5);
+                    });
+                }
+            } catch (e) {
+                console.log("Audio error:", e);
+            }
+        };
 
-              {/* رسالة الخطأ العائمة */}
-              {message && (
-                <div className="absolute top-8 left-1/2 transform -translate-x-1/2 bg-red-500 text-white px-6 py-2 rounded-full font-bold shadow-lg z-30 animate-bounce transition-all">
-                  {message}
-                </div>
-              )}
+        // البيانات الخاصة بالمعالم والمراحل
+        const landmarks = [
+            {
+                id: 1,
+                name: 'جبل القارة',
+                hint: 'ابحث عن الجبل العجيب الذي يضم كهوفاً باردة في الصيف!',
+                info: 'هل تعلم؟ كهوف جبل القارة تحافظ على درجة حرارة معتدلة طوال العام، وهي من عجائب الطبيعة في الأحساء.',
+                emoji: '⛰️',
+                x: 25, y: 35,
+            },
+            {
+                id: 2,
+                name: 'مسجد جواثا',
+                hint: 'ابحث عن المسجد التاريخي، ثاني مسجد أقيمت فيه صلاة الجمعة في الإسلام!',
+                info: 'هل تعلم؟ تم بناء مسجد جواثا في عهد الرسول ﷺ، وهو من أهم وأقدم المعالم الإسلامية.',
+                emoji: '🕌',
+                x: 65, y: 75,
+            },
+            {
+                id: 3,
+                name: 'قصر إبراهيم',
+                hint: 'ابحث عن القلعة التاريخية العظيمة في قلب الواحة!',
+                info: 'هل تعلم؟ قصر إبراهيم يجمع بين الطراز المعماري الإسلامي والعسكري، وكان مركزاً هاماً قديماً.',
+                emoji: '🏰',
+                x: 45, y: 45,
+            },
+            {
+                id: 4,
+                name: 'بحيرة الأصفر',
+                hint: 'ابحث عن البحيرة الجميلة وسط الكثبان الرملية!',
+                info: 'هل تعلم؟ بحيرة الأصفر هي أكبر تجمع مائي في المنطقة، وتعتبر محطة استراحة جميلة للطيور المهاجرة.',
+                emoji: '🌊',
+                x: 80, y: 20,
+            },
+            {
+                id: 5,
+                name: 'سوق القيصرية',
+                hint: 'ابحث عن السوق الشعبي المليء بالدكاكين التراثية!',
+                info: 'هل تعلم؟ سوق القيصرية من أقدم الأسواق في الخليج، تفوح منه رائحة البهارات والقهوة العربية الأصيلة.',
+                emoji: '🏺',
+                x: 35, y: 60,
+            }
+        ];
 
-              {/* عناصر الزينة */}
-              {decorations.map(dec => (
-                <div key={dec.id} className="absolute text-3xl opacity-60 pointer-events-none transform -translate-x-1/2 -translate-y-1/2" style={{ left: `${dec.x}%`, top: `${dec.y}%` }}>
-                  {dec.emoji}
-                </div>
-              ))}
+        // عناصر زينة تضاف على الخريطة
+        const decorations = [
+            { id: 1, emoji: '🌴', x: 10, y: 15 },
+            { id: 2, emoji: '🌴', x: 80, y: 50 },
+            { id: 3, emoji: '🐪', x: 50, y: 85 },
+            { id: 4, emoji: '⛺', x: 15, y: 80 },
+            { id: 5, emoji: '🌴', x: 85, y: 80 },
+            { id: 6, emoji: '🐪', x: 30, y: 20 },
+            { id: 7, emoji: '🌴', x: 60, y: 10 },
+            { id: 8, emoji: '🌴', x: 45, y: 25 },
+            { id: 9, emoji: '🌴', x: 70, y: 60 },
+        ];
 
-              {/* المعالم القابلة للنقر */}
-              {landmarks.map(landmark => {
-                const isFound = foundLandmarks.includes(landmark.id);
-                const isWrong = wrongClickId === landmark.id;
-                
-                return (
-                  <button 
-                    key={landmark.id}
-                    onClick={() => handleLandmarkClick(landmark.id)}
-                    className={`absolute transform -translate-x-1/2 -translate-y-1/2 transition-all duration-300
-                      ${isFound ? 'scale-100 opacity-80 cursor-default' : 'hover:scale-110 cursor-pointer'}
-                      ${isWrong ? 'animate-shake' : ''}
-                    `}
-                    style={{ left: `${landmark.x}%`, top: `${landmark.y}%` }}
-                    disabled={isFound || gameState !== 'playing'}
-                  >
-                    <div className={`relative bg-white/70 backdrop-blur-sm rounded-full w-16 h-16 md:w-20 md:h-20 flex items-center justify-center border-4 shadow-xl
-                      ${isFound ? 'border-green-500 bg-green-50' : 'border-[#8B4513] hover:border-orange-500 border-dashed'}
-                    `}>
-                      <span className="text-4xl md:text-5xl drop-shadow-md">{landmark.emoji}</span>
-                      
-                      {/* علامة الصح للمعالم المكتشفة */}
-                      {isFound && (
-                        <div className="absolute -top-2 -right-2 bg-green-500 text-white rounded-full w-8 h-8 flex items-center justify-center border-2 border-white shadow-md font-bold z-10">
-                          ✓
+        function IdrisiMapGame() {
+            const [gameState, setGameState] = useState('start'); // start, playing, success_modal, timeout, win
+            const [currentStage, setCurrentStage] = useState(0);
+            const [timeLeft, setTimeLeft] = useState(90);
+            const [foundLandmarks, setFoundLandmarks] = useState([]);
+            const [wrongClickId, setWrongClickId] = useState(null);
+            const [message, setMessage] = useState('');
+
+            useEffect(() => {
+                if (gameState !== 'playing') return;
+
+                const timerId = setInterval(() => {
+                    setTimeLeft(prev => {
+                        if (prev <= 1) {
+                            clearInterval(timerId);
+                            return 0;
+                        }
+                        return prev - 1;
+                    });
+                }, 1000);
+
+                return () => clearInterval(timerId);
+            }, [gameState, currentStage]);
+
+            useEffect(() => {
+                if (timeLeft === 0 && gameState === 'playing') {
+                    setGameState('timeout');
+                    playSound('timeout');
+                }
+            }, [timeLeft, gameState]);
+
+            const startGame = () => {
+                initAudio();
+                playSound('click');
+                setGameState('playing');
+                setCurrentStage(0);
+                setTimeLeft(90);
+                setFoundLandmarks([]);
+            };
+
+            const handleLandmarkClick = (id) => {
+                if (gameState !== 'playing') return;
+                if (foundLandmarks.includes(id)) return;
+
+                const targetLandmark = landmarks[currentStage];
+
+                if (id === targetLandmark.id) {
+                    playSound('success');
+                    setFoundLandmarks(prev => [...prev, id]);
+                    setGameState('success_modal');
+                } else {
+                    playSound('wrong');
+                    setWrongClickId(id);
+                    setMessage('عفواً! هذا ليس المكان المطلوب، حاول مرة أخرى.');
+                    setTimeout(() => {
+                        setWrongClickId(null);
+                        setMessage('');
+                    }, 1500);
+                }
+            };
+
+            const handleNextStage = () => {
+                playSound('click');
+                if (currentStage < landmarks.length - 1) {
+                    setCurrentStage(prev => prev + 1);
+                    setTimeLeft(90);
+                    setGameState('playing');
+                } else {
+                    playSound('win');
+                    setGameState('win');
+                }
+            };
+
+            const handleRetryStage = () => {
+                playSound('click');
+                setTimeLeft(90);
+                setGameState('playing');
+            };
+
+            const resetGame = () => {
+                playSound('click');
+                setGameState('start');
+            };
+
+            const formatTime = (seconds) => {
+                const m = Math.floor(seconds / 60);
+                const s = seconds % 60;
+                return `${m}:${s < 10 ? '0' : ''}${s}`;
+            };
+
+            const Compass = () => (
+                <div className="absolute top-4 right-4 w-24 h-24 bg-[#FFF8E7]/90 rounded-full flex items-center justify-center border-4 border-[#8B4513] shadow-lg pointer-events-none z-10">
+                    <div className="relative w-full h-full text-[#8B4513] font-bold text-[10px] md:text-xs">
+                        <span className="absolute top-1 left-1/2 transform -translate-x-1/2 text-red-600 font-extrabold">جنوب</span>
+                        <span className="absolute bottom-1 left-1/2 transform -translate-x-1/2">شمال</span>
+                        <span className="absolute left-1 top-1/2 transform -translate-y-1/2 -rotate-90">شرق</span>
+                        <span className="absolute right-1 top-1/2 transform -translate-y-1/2 rotate-90">غرب</span>
+                        <div className="absolute inset-0 flex items-center justify-center">
+                            <div className="w-1 h-10 bg-red-600 transform -translate-y-2 rounded-t-full shadow-md" />
+                            <div className="w-1 h-10 bg-[#8B4513] absolute transform translate-y-2 rounded-b-full shadow-md" />
+                            <div className="w-3 h-3 bg-yellow-500 rounded-full absolute border-2 border-[#8B4513]" />
                         </div>
-                      )}
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+                </div>
+            );
 
-        {gameState === 'success_modal' && (
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <div className="bg-white p-8 rounded-3xl text-center shadow-2xl border-8 border-green-500 max-w-lg w-full transform transition-all scale-100 animate-bounce-slight">
-              <div className="text-6xl mb-4">🌟</div>
-              <h2 className="text-4xl font-extrabold text-green-600 mb-4">أحسنت يا بطل!</h2>
-              <p className="text-xl text-gray-800 font-bold mb-2">لقد وجدت {landmarks[currentStage].name} بنجاح.</p>
-              <div className="bg-green-50 p-4 rounded-xl border border-green-200 mb-6 text-right">
-                <p className="text-green-800 text-lg leading-relaxed">{landmarks[currentStage].info}</p>
-              </div>
-              <button 
-                onClick={handleNextStage}
-                className="bg-green-500 text-white px-10 py-4 rounded-full text-xl font-bold hover:bg-green-600 transition-colors shadow-lg w-full md:w-auto"
-              >
-                {currentStage < landmarks.length - 1 ? 'المرحلة التالية ➡️' : 'إنهاء الخريطة 🗺️'}
-              </button>
-            </div>
-          </div>
-        )}
+            return (
+                <div className="min-h-screen w-full bg-gradient-to-b from-[#87CEEB] to-[#F5DEB3] flex flex-col items-center justify-center p-2 md:p-6 font-sans select-none">
+                    <div className="max-w-5xl w-full h-[88vh] min-h-[580px] bg-white rounded-3xl shadow-2xl overflow-hidden border-8 border-white relative flex flex-col">
+                        
+                        {gameState === 'start' && (
+                            <div className="flex-1 flex flex-col items-center justify-center p-6 md:p-8 text-center bg-[#FFF8E7] map-bg relative overflow-y-auto">
+                                <div className="text-6xl md:text-8xl mb-4 z-10 drop-shadow-md">🗺️</div>
+                                <h1 className="text-3xl md:text-5xl font-extrabold text-[#8B4513] mb-4 z-10">رحلة في عالم الخرائط</h1>
+                                <div className="bg-white/90 p-5 md:p-6 rounded-2xl shadow-lg z-10 max-w-2xl border-2 border-[#D2B48C]">
+                                    <p className="text-base md:text-xl text-gray-800 mb-3 font-semibold">
+                                        أهلاً بك يا بطل! أنا العالم الجغرافي الشريف الإدريسي 👳🏽‍♂️.
+                                    </p>
+                                    <p classNames="text-sm md:text-lg text-gray-700 mb-3 leading-relaxed">
+                                        في خرائطي القديمة، كنت أرسم <strong className="text-red-600 bg-red-100 px-2 rounded">الجنوب في الأعلى</strong> والشمال في الأسفل! لقد كانت طريقة مميزة لرؤية العالم.
+                                    </p>
+                                    <p className="text-sm md:text-lg text-gray-700 mb-5 leading-relaxed">
+                                        مهمتك هي مساعدتي في تحديد <strong className="text-green-600">٥ معالم مهمة</strong> في <strong>واحة الأحساء</strong> العريقة. لديك دقيقة ونصف لكل مَعلَم. هل أنت مستعد؟
+                                    </p>
+                                    <button 
+                                        onClick={startGame} 
+                                        className="bg-gradient-to-r from-[#D2691E] to-[#8B4513] hover:from-[#8B4513] hover:to-[#5C2E0B] text-white px-8 py-3 rounded-full text-lg md:text-xl font-bold shadow-xl transition-all transform hover:scale-105"
+                                    >
+                                        ابدأ المغامرة الآن! 🧭
+                                    </button>
+                                </div>
+                            </div>
+                        )}
 
-        {gameState === 'timeout' && (
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <div className="bg-white p-8 rounded-3xl text-center shadow-2xl border-8 border-red-500 max-w-md w-full">
-              <div className="text-6xl mb-4">⏰</div>
-              <h2 className="text-3xl font-extrabold text-red-600 mb-4">انتهى الوقت!</h2>
-              <p className="text-xl text-gray-700 mb-6">لم تتمكن من العثور على المعلم في الوقت المحدد. لا بأس، الأبطال يحاولون مرة أخرى!</p>
-              <button 
-                onClick={handleRetryStage}
-                className="bg-orange-500 text-white px-8 py-3 rounded-full text-xl font-bold hover:bg-orange-600 transition-colors shadow-lg w-full"
-              >
-                حاول مرة أخرى 🔄
-              </button>
-            </div>
-          </div>
-        )}
+                        {gameState !== 'start' && gameState !== 'win' && (
+                            <div className="flex-1 flex flex-col bg-[#FFF8E7]">
+                                <div className="bg-[#8B4513] text-white p-3 md:p-4 flex flex-col md:flex-row justify-between items-center shadow-md z-20 gap-2">
+                                    <div className="flex items-center gap-3">
+                                        <span className="text-2xl md:text-3xl bg-white/20 p-2 rounded-full">👳🏽‍♂️</span>
+                                        <div>
+                                            <div className="text-xs md:text-sm text-orange-200">مرحلة {currentStage + 1} من {landmarks.length}</div>
+                                            <div className="font-bold text-base md:text-lg">المطلوب: {landmarks[currentStage].name}</div>
+                                        </div>
+                                    </div>
 
-        {gameState === 'win' && (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-gradient-to-b from-green-100 to-yellow-50 relative overflow-hidden">
-            {/* Confetti effect using emojis */}
-            <div className="absolute inset-0 pointer-events-none opacity-50 flex flex-wrap justify-around items-start pt-10 text-4xl">
-              <span className="animate-bounce delay-100">🎊</span>
-              <span className="animate-bounce delay-300">🎉</span>
-              <span className="animate-bounce delay-500">✨</span>
-              <span className="animate-bounce delay-200">🎊</span>
-              <span className="animate-bounce delay-700">🎉</span>
-            </div>
+                                    <div className="bg-white text-[#8B4513] px-3 py-1.5 rounded-xl text-xs md:text-sm font-semibold shadow-inner text-center max-w-xs md:max-w-md animate-pulse border-2 border-orange-300">
+                                        💡 {landmarks[currentStage].hint}
+                                    </div>
 
-            <div className="text-8xl mb-6 z-10 drop-shadow-lg">🏆</div>
-            <h1 className="text-4xl md:text-5xl font-extrabold text-green-700 mb-6 z-10 drop-shadow-sm">أنت مستكشف رائع!</h1>
-            <div className="bg-white/80 p-6 rounded-2xl shadow-lg z-10 max-w-2xl border-2 border-green-300 mb-8">
-              <p className="text-xl md:text-2xl text-gray-800 mb-4 leading-relaxed font-semibold">
-                لقد ساعدت الشريف الإدريسي في اكتشاف معالم واحة الأحساء ورسم خريطتها العجيبة بنجاح.
-              </p>
-              <p className="text-lg text-gray-600">
-                تذكر دائماً أن الخرائط تختلف باختلاف منظور من يرسمها، وأن واحة الأحساء مليئة بالكنوز التاريخية!
-              </p>
-            </div>
-            <button 
-              onClick={resetGame} 
-              className="bg-green-600 hover:bg-green-700 text-white px-10 py-4 rounded-full text-2xl font-bold shadow-xl transition-all transform hover:scale-105 z-10"
-            >
-              العب من جديد 🔄
-            </button>
-          </div>
-        )}
+                                    <div className={`flex items-center gap-2 px-4 py-1.5 rounded-full font-mono text-xl md:text-2xl font-bold shadow-inner border-2 ${timeLeft <= 15 ? 'bg-red-500 border-white animate-pulse' : 'bg-orange-800 border-orange-400'}`}>
+                                        ⏳ {formatTime(timeLeft)}
+                                    </div>
+                                </div>
 
-      </div>
+                                <div className="flex-1 relative map-bg overflow-hidden cursor-crosshair">
+                                    <Compass />
 
-      {}
-      <div className="mt-4 text-[#8B4513] font-extrabold text-lg md:text-xl drop-shadow-md bg-white/40 backdrop-blur-sm px-6 py-2 rounded-full border-2 border-[#8B4513]/20 shadow-sm flex items-center gap-2">
-        <span>👨‍💻</span>
-        تطوير: إبراهيم العامر
-      </div>
-      
-    </div>
-  );
-}
+                                    {message && (
+                                        <div className="absolute top-6 left-1/2 transform -translate-x-1/2 bg-red-500 text-white px-5 py-2 rounded-full font-bold shadow-lg z-30 animate-bounce text-sm md:text-base">
+                                            {message}
+                                        </div>
+                                    )}
+
+                                    {decorations.map(dec => (
+                                        <div key={dec.id} className="absolute text-2xl md:text-3xl opacity-60 pointer-events-none transform -translate-x-1/2 -translate-y-1/2" style={{ left: `${dec.x}%`, top: `${dec.y}%` }}>
+                                            {dec.emoji}
+                                        </div>
+                                    ))}
+
+                                    {landmarks.map(landmark => {
+                                        const isFound = foundLandmarks.includes(landmark.id);
+                                        const isWrong = wrongClickId === landmark.id;
+                                        
+                                        return (
+                                            <button 
+                                                key={landmark.id}
+                                                onClick={() => handleLandmarkClick(landmark.id)}
+                                                className={`absolute transform -translate-x-1/2 -translate-y-1/2 transition-all duration-300
+                                                    ${isFound ? 'scale-100 opacity-80 cursor-default' : 'hover:scale-110 cursor-pointer'}
+                                                    ${isWrong ? 'animate-shake' : ''}
+                                                `}
+                                                style={{ left: `${landmark.x}%`, top: `${landmark.y}%` }}
+                                                disabled={isFound || gameState !== 'playing'}
+                                            >
+                                                <div className={`relative bg-white/80 backdrop-blur-sm rounded-full w-14 h-14 md:w-20 md:h-20 flex items-center justify-center border-4 shadow-xl
+                                                    ${isFound ? 'border-green-500 bg-green-50' : 'border-[#8B4513] hover:border-orange-500 border-dashed'}
+                                                `}>
+                                                    <span className="text-3xl md:text-5xl drop-shadow-md">{landmark.emoji}</span>
+                                                    {isFound && (
+                                                        <div className="absolute -top-2 -right-2 bg-green-500 text-white rounded-full w-7 h-7 flex items-center justify-center border-2 border-white shadow-md font-bold text-sm z-10">
+                                                            ✓
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {gameState === 'success_modal' && (
+                            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+                                <div className="bg-white p-6 md:p-8 rounded-3xl text-center shadow-2xl border-8 border-green-500 max-w-lg w-full">
+                                    <div className="text-5xl md:text-6xl mb-3">🌟</div>
+                                    <h2 className="text-3xl md:text-4xl font-extrabold text-green-600 mb-3">أحسنت يا بطل!</h2>
+                                    <p className="text-lg md:text-xl text-gray-800 font-bold mb-2">لقد وجدت {landmarks[currentStage].name} بنجاح.</p>
+                                    <div className="bg-green-50 p-3 md:p-4 rounded-xl border border-green-200 mb-5 text-right">
+                                        <p className="text-green-800 text-base md:text-lg leading-relaxed">{landmarks[currentStage].info}</p>
+                                    </div>
+                                    <button 
+                                        onClick={handleNextStage}
+                                        className="bg-green-500 text-white px-8 py-3 rounded-full text-lg md:text-xl font-bold hover:bg-green-600 transition-colors shadow-lg w-full"
+                                    >
+                                        {currentStage < landmarks.length - 1 ? 'المرحلة التالية ➡️' : 'إنهاء الخريطة 🗺️'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {gameState === 'timeout' && (
+                            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+                                <div className="bg-white p-6 md:p-8 rounded-3xl text-center shadow-2xl border-8 border-red-500 max-w-md w-full">
+                                    <div className="text-5xl md:text-6xl mb-3">⏰</div>
+                                    <h2 className="text-2xl md:text-3xl font-extrabold text-red-600 mb-3">انتهى الوقت!</h2>
+                                    <p className="text-base md:text-lg text-gray-700 mb-5">لم تتمكن من العثور على المعلم في الوقت المحدد. الأبطال يحاولون مرة أخرى!</p>
+                                    <button 
+                                        onClick={handleRetryStage}
+                                        className="bg-orange-500 text-white px-8 py-3 rounded-full text-lg font-bold hover:bg-orange-600 transition-colors shadow-lg w-full"
+                                    >
+                                        حاول مرة أخرى 🔄
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {gameState === 'win' && (
+                            <div className="flex-1 flex flex-col items-center justify-center p-6 md:p-8 text-center bg-gradient-to-b from-green-100 to-yellow-50 relative overflow-y-auto">
+                                <div className="text-7xl md:text-8xl mb-4 z-10 drop-shadow-lg">🏆</div>
+                                <h1 className="text-3xl md:text-5xl font-extrabold text-green-700 mb-4 z-10">أنت مستكشف رائع!</h1>
+                                <div className="bg-white/90 p-5 md:p-6 rounded-2xl shadow-lg z-10 max-w-2xl border-2 border-green-300 mb-6">
+                                    <p className="text-lg md:text-xl text-gray-800 mb-3 font-semibold">
+                                        لقد ساعدت الشريف الإدريسي في اكتشاف معالم واحة الأحساء ورسم خريطتها العجيبة بنجاح.
+                                    </p>
+                                    <p className="text-sm md:text-base text-gray-600">
+                                        تذكر دائماً أن الخرائط تختلف باختلاف منظور من يرسمها، وأن واحة الأحساء مليئة بالكنوز التاريخية!
+                                    </p>
+                                </div>
+                                <button 
+                                    onClick={resetGame} 
+                                    className="bg-green-600 hover:bg-green-700 text-white px-8 py-3 rounded-full text-xl font-bold shadow-xl transition-all transform hover:scale-105 z-10"
+                                >
+                                    العب من جديد 🔄
+                                </button>
+                            </div>
+                        )}
+
+                    </div>
+
+                    <div className="mt-3 text-[#8B4513] font-extrabold text-base md:text-lg drop-shadow-md bg-white/60 backdrop-blur-sm px-6 py-1.5 rounded-full border-2 border-[#8B4513]/20 shadow-sm flex items-center gap-2">
+                        <span>👨‍💻</span>
+                        تطوير: إبراهيم العامر
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<IdrisiMapGame />, document.getElementById('root'));
+    </script>
+</body>
+</html>
